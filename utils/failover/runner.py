@@ -167,6 +167,7 @@ def run_plain(
     sampler = None
     rounds: list[Round] | None = None
     injected_ms = 0
+    woken_ms: int | None = None
     try:
         if scenario.injection:
             if engine in ELECTOR_ENGINES:
@@ -177,8 +178,11 @@ def run_plain(
             try:
                 sleep(FAULT_HOLD_S)
             finally:
+                if scenario.injection == "hang":
+                    woken_ms = epoch_ms()
                 lab.heal(scenario.injection)
         run = collect_checker(lab, timeout_s=duration_s, sleep=sleep)
+        run.woken_ms = woken_ms
     finally:
         if sampler is not None:
             rounds = sampler.stop()

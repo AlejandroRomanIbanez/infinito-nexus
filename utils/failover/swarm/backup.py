@@ -15,6 +15,7 @@ from utils.failover.swarm.commands import (
     backup_search_root,
 )
 from utils.failover.swarm.diagnostics import guarded, unit_failure
+from utils.recovery.layout import DUMP_SUFFIX
 
 BUSY_UNIT_STATES = ("active", "activating", "reloading", "deactivating")
 BACKUP_REPORT_PREFIXES = ("baudolo-ha-gate: ", "baudolo-snapshot: ")
@@ -141,7 +142,7 @@ class Backup:
         wanted = MARKER_DATABASE[self.engine]
         dumps = [
             d
-            for d in self.new_backup_files(node, stamp, pattern="*.sql")
+            for d in self.new_backup_files(node, stamp, pattern=f"*{DUMP_SUFFIX}")
             if engines.dump_database(d) == wanted
         ]
         if not dumps:
@@ -207,7 +208,7 @@ class Backup:
                     node,
                     "sh",
                     "-c",
-                    'exec docker exec -i "$@" < "$0"',
+                    'gzip -t -- "$0" && gzip -dc -- "$0" | docker exec -i "$@"',
                     dump,
                     name,
                     *engines.scratch_load(self.engine, database),
@@ -238,7 +239,7 @@ class Backup:
                         "docker",
                         "exec",
                         node,
-                        "grep",
+                        "zgrep",
                         "-E",
                         "^-- (Host|Server version|Dump completed)",
                         dump,

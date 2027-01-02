@@ -8,6 +8,8 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import yaml
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -202,7 +204,12 @@ class Sampler:
         while not self._stop.is_set():
             try:
                 self.rounds.append(self._sample())
-            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            except (
+                RuntimeError,
+                OSError,
+                subprocess.TimeoutExpired,
+                yaml.YAMLError,
+            ) as exc:
                 self.errors.append(str(exc))
             self._stop.wait(self._interval)
 

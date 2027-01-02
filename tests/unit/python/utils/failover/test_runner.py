@@ -121,6 +121,17 @@ class TestRunScenario(unittest.TestCase):
         self.assertEqual(len(result.failures), 1)
         self.assertIn("60.0s", result.failures[0])
 
+    def test_only_a_woken_server_gets_its_late_write_counted_from_the_waking(self):
+        now = epoch_ms()
+        acks = [now - 60_000 + second * 1000 for second in range(121)]
+        log = f"start r {now - 60_000}\n"
+        log += "".join(f"ack {seq} {at}\n" for seq, at in enumerate(acks))
+        log += "".join(f"present {seq}\n" for seq in range(121) if seq != 63)
+        for name, failures in (("node-hang", 0), ("node-crash", 1)):
+            with self.subTest(name):
+                _, result = self._run(log + "done\n", name, "redis")
+                self.assertEqual(len(result.failures), failures)
+
     def test_a_fault_of_an_elector_engine_counts_only_when_somebody_answered(self):
         later = epoch_ms() + 3_600_000
         for name, rounds, failures in (

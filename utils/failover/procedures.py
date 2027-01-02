@@ -331,11 +331,17 @@ def forget_reclone(lab, engine: str, env: Env, result: CaseResult) -> None:
         lab.crash_node(victim)
         if not lab.wait_node_status(victim, "Down"):
             raise RuntimeError(f"Swarm never reported {victim} Down")
-        timing["start"] = time.monotonic()
-        if need_ok(result, lab.forget_and_replace(victim), "swarm-forget-node"):
-            left = RECLONE_CEILING_S - (time.monotonic() - timing["start"])
-            ok, detail = lab.wait_full_strength(max(0.0, left))
-            timing["elapsed"] = time.monotonic() - timing["start"] if ok else None
+        start = time.monotonic()
+        watch = env.watch_strength(lambda: (time.monotonic(), lab.full_strength()[0]))
+        try:
+            replaced = lab.forget_and_replace(victim)
+        finally:
+            seen = [at for at, full in watch.stop() if full]
+        if need_ok(result, replaced, "swarm-forget-node"):
+            left = RECLONE_CEILING_S - (time.monotonic() - start)
+            ok, detail = lab.wait_full_strength(max(SETTLE_S, left))
+            seen.append(time.monotonic())
+            timing["elapsed"] = min(seen) - start if ok else None
             result.notes.append(detail)
 
     spare = lab.client_node

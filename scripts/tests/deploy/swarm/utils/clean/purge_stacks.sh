@@ -7,6 +7,7 @@ set -euo pipefail
 # Driven by utils.tests.swarm.matrix between rounds and by the failover
 # suite's standalone case for the consumers of a wiped engine; env `apps` is
 # the comma/space separated application ids.
+# Param: data - wipe to clear their volumes too, keep to leave them
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../../.." && pwd)"
@@ -15,6 +16,10 @@ source "${SCRIPT_DIR}/../topology/base.sh"
 
 : "${apps:?apps is not set (e.g. apps=web-app-keycloak,svc-db-postgres)}"
 : "${MGR:?MGR is not set; topology/base.sh must define it}"
+[[ "${data:?data is not set (wipe or keep)}" =~ ^(wipe|keep)$ ]] || {
+	echo "data is '${data}', set it to wipe or keep" >&2
+	exit 2
+}
 
 DIR_VAR_LIB="$(python3 -c "import yaml,sys;print(yaml.safe_load(open(sys.argv[1]))['DIR_VAR_LIB'])" \
 	"${REPO_ROOT}/group_vars/all/05_paths.yml")"
@@ -48,6 +53,7 @@ for app_id in "${app_list[@]}"; do
 		docker exec "${MGR}" rm -f -- "${vhost_paths[@]}"
 	fi
 
+	[ "${data}" = wipe ] || continue
 	for vol in "${ctx[@]:1}"; do
 		[ -n "${vol}" ] || continue
 		echo "=== purge_stacks: clearing NFS volume '${vol}' (${DIR_VAR_LIB}/${vol}) ==="
@@ -57,6 +63,7 @@ for app_id in "${app_list[@]}"; do
 	done
 done
 
+[ "${data}" = wipe ] || exit 0
 # shellcheck disable=SC2086  # the lab node lists are space-separated words
 for node in ${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS}; do
 	docker exec "${node}" docker volume prune -a -f >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error

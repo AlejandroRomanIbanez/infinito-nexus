@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import _play
 
+PLAY_SECONDS = 600
 CONTAINER = Path(__file__).with_name("fixtures") / "container.sh"
 
 
@@ -46,10 +47,11 @@ class TestHandover(_play.PlayCase, unittest.TestCase):
         )
         run = self.hand_over()
         self.assertTrue(
-            _play.real.wait_for(lambda: self.calls.stat().st_size), self.played()
+            _play.real.wait_for(lambda: self.calls.stat().st_size, PLAY_SECONDS),
+            self.played(),
         )
         self.cluster.redis("a", "CONFIG", "SET", "repl-diskless-sync-delay", "0")
-        self.assertEqual(run.wait(90), 0, self.played())
+        self.assertEqual(run.wait(PLAY_SECONDS), 0, self.played())
         self.assert_recovers("a", "b", without=["a"])
 
 

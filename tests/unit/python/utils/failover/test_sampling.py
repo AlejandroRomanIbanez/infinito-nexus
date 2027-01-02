@@ -5,6 +5,8 @@ import subprocess
 import threading
 import unittest
 
+import yaml
+
 from utils.failover.sampling import (
     Round,
     Sampler,
@@ -129,14 +131,22 @@ class TestSampler(unittest.TestCase):
         self.assertGreaterEqual(len(rounds), 1)
         self.assertEqual(sampler.errors[0], "node paused")
 
-    def test_a_command_that_timed_out_does_not_end_the_sampling(self):
+    def test_a_sample_that_failed_once_does_not_end_the_sampling(self):
+        for error in (
+            subprocess.TimeoutExpired(["docker", "service", "ls"], 120),
+            yaml.YAMLError("the inventory is being written"),
+        ):
+            with self.subTest(type(error).__name__):
+                self._survives(error)
+
+    def _survives(self, error: Exception) -> None:
         calls = []
         seen_three = threading.Event()
 
         def sample() -> Round:
             calls.append(1)
             if len(calls) == 1:
-                raise subprocess.TimeoutExpired(["docker", "service", "ls"], 120)
+                raise error
             if len(calls) == 3:
                 seen_three.set()
             return _round(len(calls), "a")

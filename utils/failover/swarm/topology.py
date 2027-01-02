@@ -14,6 +14,7 @@ from utils.failover.inventory import (
     replace_host,
     set_group_hosts,
 )
+from utils.failover.scenarios import CACHE_ENGINES
 from utils.failover.swarm import shell
 from utils.failover.swarm.commands import (
     ARRANGE_ATTEMPTS,
@@ -312,18 +313,24 @@ class Topology:
             self.delete_engine_keys()
 
     def purge_consumers(self) -> None:
-        """Purge the stack, vhosts and volumes of every lab app using the engine.
+        """Purge the stack, vhosts and data of every lab app using the engine.
 
         A wipe deletes what their running containers hold open, and a redeploy
         that changes nothing about them never restarts them: Stalwart then
-        answers ``serverUnavailable`` on a store that no longer exists.
+        answers ``serverUnavailable`` on a store that no longer exists. The
+        data stays when the engine is a cache: the databases of the apps live
+        on elsewhere, and an app without its files would install over them.
         """
         apps = engine_consumers(self._inventory().load(), self.role)
         if not apps:
             return
         rc = shell.stream(
             ["bash", str(PURGE_STACKS)],
-            env={**os.environ, "apps": ",".join(apps)},
+            env={
+                **os.environ,
+                "apps": ",".join(apps),
+                "data": "keep" if self.engine in CACHE_ENGINES else "wipe",
+            },
             timeout=DEPLOY_TIMEOUT_S,
         )
         if rc != 0:

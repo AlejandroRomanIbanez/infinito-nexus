@@ -42,7 +42,9 @@ FAILING_HELPER = FIXTURES / "python3" / "failing_vhost_helper_stub.sh"
 
 
 class TestPurgeStacksVhosts(unittest.TestCase):
-    def _purge(self, apps: str, python3: Path) -> tuple[int, list[list[str]]]:
+    def _purge(
+        self, apps: str, python3: Path, data: str
+    ) -> tuple[int, list[list[str]]]:
         with tempfile.TemporaryDirectory() as tmp:
             stub_bin = Path(tmp) / "bin"
             stub_bin.mkdir()
@@ -55,6 +57,7 @@ class TestPurgeStacksVhosts(unittest.TestCase):
                 STUB_CALLS=str(calls),
                 STUB_PYTHON=sys.executable,
                 apps=apps,
+                data=data,
                 SWARM_NAME=SWARM_NAME,
                 INFINITO_DOMAIN=default_domain_primary(),
                 PATH=f"{stub_bin}:{env['PATH']}",
@@ -83,7 +86,7 @@ class TestPurgeStacksVhosts(unittest.TestCase):
     def test_the_vhosts_of_a_removed_web_stack_are_deleted_on_the_manager(
         self,
     ) -> None:
-        rc, calls = self._purge("web-app-docs", INTERPRETER)
+        rc, calls = self._purge("web-app-docs", INTERPRETER, "wipe")
         self.assertEqual(rc, 0)
         removals = self._removals(calls)
         self.assertEqual(len(removals), 1)
@@ -94,19 +97,38 @@ class TestPurgeStacksVhosts(unittest.TestCase):
             self.assertIn(str(SERVERS / protocol / f"www.{domain}.conf"), removals[0])
 
     def test_the_vhosts_go_after_the_stack_is_removed(self) -> None:
-        _, calls = self._purge("web-app-docs", INTERPRETER)
+        _, calls = self._purge("web-app-docs", INTERPRETER, "wipe")
         stack_rm = calls.index(
             ["exec", f"{SWARM_NAME}-swarm-mgr-01", "docker", "stack", "rm", "docs"]
         )
         self.assertLess(stack_rm, calls.index(self._removals(calls)[0]))
 
     def test_a_stack_without_a_domain_removes_no_vhost(self) -> None:
-        rc, calls = self._purge("svc-dcs-etcd", INTERPRETER)
+        rc, calls = self._purge("svc-dcs-etcd", INTERPRETER, "wipe")
         self.assertEqual(rc, 0)
         self.assertEqual(self._removals(calls), [])
 
+    def test_kept_data_loses_no_volume_while_its_stack_goes(self) -> None:
+        cleared = {}
+        for data in ("wipe", "keep"):
+            rc, calls = self._purge("web-app-matomo", INTERPRETER, data)
+            self.assertEqual(rc, 0)
+            self.assertIn(["docker", "stack", "rm", "matomo"], [c[2:] for c in calls])
+            cleared[data] = [
+                call
+                for call in calls
+                if "volume" in call or any("rm -rf" in part for part in call)
+            ]
+        self.assertTrue(cleared["wipe"])
+        self.assertEqual(cleared["keep"], [])
+
+    def test_an_unknown_word_for_the_data_removes_nothing(self) -> None:
+        rc, calls = self._purge("web-app-matomo", INTERPRETER, "maybe")
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(calls, [])
+
     def test_a_failing_helper_stops_the_purge(self) -> None:
-        rc, calls = self._purge("web-app-docs", FAILING_HELPER)
+        rc, calls = self._purge("web-app-docs", FAILING_HELPER, "wipe")
         self.assertNotEqual(rc, 0)
         self.assertEqual(self._removals(calls), [])
 

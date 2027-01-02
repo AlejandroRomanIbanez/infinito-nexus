@@ -17,7 +17,7 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 def _timings(fall):
     return (
-        "resolvers docker resolve-prefer ipv4 init-addr none "
+        "resolvers docker resolve-prefer ipv4 init-addr none init-state down "
         f"inter 1s fastinter 500ms downinter 1s fall {fall} rise 1 "
         "on-marked-down shutdown-sessions"
     )

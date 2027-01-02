@@ -8,6 +8,7 @@ ENGINES = ("postgres", "mariadb", "redis", "openldap")
 SQL_ENGINES = ("postgres", "mariadb")
 ELECTOR_ENGINES = ("mariadb", "openldap")
 ETCD_ENGINES = ("postgres", "mariadb", "openldap")
+CACHE_ENGINES = ("redis",)
 IN_PLACE = "in-place"
 REBUILD = "rebuild"
 RESIZE = "resize"

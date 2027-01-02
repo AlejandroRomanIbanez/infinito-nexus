@@ -34,15 +34,20 @@ RECOVER_S = 60
 ROLLING_DELTA_MB = 32
 IDLE_S = 960
 PROCEDURE_CHECKER_S = 7200
+STRENGTH_POLL_S = 15
 
 
 class SamplerLike(Protocol):
-    def stop(self) -> list[Round]:
-        """Returns: the writer rounds sampled until the stop."""
+    def stop(self) -> list[Any]:
+        """Returns: what was sampled until the stop."""
 
 
 def start_sampler(sample: Callable[[], Round]) -> SamplerLike:
     return Sampler(sample).start()
+
+
+def watch_strength(sample: Callable[[], tuple[float, bool]]) -> SamplerLike:
+    return Sampler(sample, STRENGTH_POLL_S).start()
 
 
 @dataclass
@@ -54,6 +59,7 @@ class Env:
         sleep: pause function.
         now_ms: epoch-ms clock, the same clock the checker stamps with.
         start_sampler: starts writer sampling around a fault.
+        watch_strength: starts to ask for the full strength during a redeploy.
         idle_s: idle time of the long-idle endpoint check.
         state: values one procedure leaves for a later one.
     """
@@ -62,6 +68,9 @@ class Env:
     sleep: Callable[[float], None] = time.sleep
     now_ms: Callable[[], int] = epoch_ms
     start_sampler: Callable[[Callable[[], Round]], SamplerLike] = start_sampler
+    watch_strength: Callable[[Callable[[], tuple[float, bool]]], SamplerLike] = (
+        watch_strength
+    )
     idle_s: int = IDLE_S
     state: dict[str, Any] = field(default_factory=dict)
 

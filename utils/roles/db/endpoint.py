@@ -103,7 +103,7 @@ def _server_line(
     port = f" port {check_port}" if check_port else ""
     return (
         f"    server {service} {service}:{backend_port} check{port} "
-        "resolvers docker resolve-prefer ipv4 init-addr none "
+        "resolvers docker resolve-prefer ipv4 init-addr none init-state down "
         f"inter 1s fastinter 500ms downinter 1s fall {fall} rise 1 "
         "on-marked-down shutdown-sessions"
     )

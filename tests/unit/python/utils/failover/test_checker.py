@@ -118,6 +118,19 @@ class TestLostWindow(unittest.TestCase):
                 self.assertEqual(audit(run), lost)
                 self.assertAlmostEqual(lost_window_s(run, lost), expected)
 
+    def test_a_write_a_woken_server_took_counts_from_the_waking(self):
+        for name, outages, lost, expected in (
+            ("right after the waking", [(10, 19)], [71], 1.0),
+            ("long after the waking", [(10, 19)], [95], 25.0),
+            ("before the waking", [(10, 19)], [60], 90.0),
+            ("with an outage behind it", [(10, 19), (80, 90)], [71], 9.0),
+            ("beside a loss before the fault", [(10, 19)], [9, 71], 1.0),
+        ):
+            with self.subTest(name):
+                run = _run_with(outages, lost)
+                run.woken_ms = 70_000
+                self.assertAlmostEqual(lost_window_s(run, lost), expected)
+
     def test_nothing_lost_is_an_empty_window(self):
         self.assertEqual(lost_window_s(parse_checker_output(_LOG), []), 0.0)
 

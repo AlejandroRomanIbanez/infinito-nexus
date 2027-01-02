@@ -23,12 +23,12 @@ class TestNames(unittest.TestCase):
 
 
 class TestCommandsCarryNoCredential(unittest.TestCase):
-    def test_sql_uses_peer_auth_or_the_elector_defaults_file(self):
+    def test_sql_uses_the_peer_or_socket_login_of_the_server(self):
         user, argv = engines.sql("postgres", "SELECT 1")
         self.assertEqual((user, argv[0], argv[-1]), ("postgres", "psql", "SELECT 1"))
         user, argv = engines.sql("mariadb", "SELECT 1")
         self.assertIsNone(user)
-        self.assertIn("$ELECTOR_MARIADB_DEFAULTS_FILE", argv[2])
+        self.assertIn('gosu "$ELECTOR_MARIADB_LOCAL_USER"', argv[2])
         self.assertEqual(argv[3], "SELECT 1")
         with self.assertRaises(ValueError):
             engines.sql("redis", "SET")
@@ -113,9 +113,12 @@ class TestParsers(unittest.TestCase):
 
     def test_dump_database(self):
         self.assertEqual(
-            engines.dump_database("/b/x/sql/failover.backup.sql"), "failover"
+            engines.dump_database("/b/x/sql/failover.backup.sql.gz"), "failover"
         )
-        self.assertEqual(engines.dump_database("/b/x/sql/postgres.sql"), "postgres")
+        self.assertEqual(
+            engines.dump_database("/b/x/sql/postgres.cluster.backup.sql.gz"),
+            "postgres.cluster",
+        )
 
 
 class TestCsnsConverged(unittest.TestCase):

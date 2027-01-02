@@ -241,7 +241,7 @@ def _purge(*, purge_set: tuple[str, ...]) -> int:
         return 0
     return run_step(
         ["bash", str(_SWARM_DIR / "utils" / "clean" / "purge_stacks.sh")],
-        env={**os.environ, "apps": ",".join(purge_set)},
+        env={**os.environ, "apps": ",".join(purge_set), "data": "wipe"},
         label=f"purge prior-round stacks ({', '.join(purge_set)})",
     )
 

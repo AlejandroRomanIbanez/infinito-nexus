@@ -10,19 +10,18 @@ from pathlib import PurePosixPath
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
+from utils.recovery.layout import DUMP_SUFFIX
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 FATAL_IO_ERRNOS = frozenset({"1236"})
 
-_MARIADB_SQL = (
-    'exec mariadb --defaults-extra-file="$ELECTOR_MARIADB_DEFAULTS_FILE" '
-    '--socket="$ELECTOR_MARIADB_SOCKET" -N -B -e "$0"'
+_MARIADB = (
+    'exec gosu "$ELECTOR_MARIADB_LOCAL_USER" mariadb --no-defaults '
+    '--user="$ELECTOR_MARIADB_LOCAL_USER" --socket="$ELECTOR_MARIADB_SOCKET" '
 )
-_MARIADB_STATUS = (
-    'exec mariadb --defaults-extra-file="$ELECTOR_MARIADB_DEFAULTS_FILE" '
-    '--socket="$ELECTOR_MARIADB_SOCKET" -E -e "SHOW SLAVE STATUS"'
-)
+_MARIADB_SQL = _MARIADB + '-N -B -e "$0"'
+_MARIADB_STATUS = _MARIADB + '-E -e "SHOW SLAVE STATUS"'
 _REDIS_CLI = 'REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli -p "$REDIS_HA_PORT" "$@"'
 _LDAP_SUFFIX = (
     "exec ldapsearch -Q -LLL -o ldif-wrap=no -Y EXTERNAL -H ldapi:/// "
@@ -62,7 +61,7 @@ def sql(engine: str, query: str) -> tuple[str | None, list[str]]:
 
     Args:
         engine: ``postgres`` (peer auth as ``postgres``) or ``mariadb`` (the
-            elector's defaults file and socket).
+            local socket login of the elector).
         query: the statement.
     """
     if engine == "postgres":
@@ -257,11 +256,7 @@ def redis_write_accepted(output: str) -> bool:
 
 def dump_database(path: str) -> str:
     """Return the database a baudolo dump file holds, from its file name."""
-    name = PurePosixPath(path).name
-    for suffix in (".backup.sql", ".sql"):
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return name
+    return PurePosixPath(path).name.removesuffix(DUMP_SUFFIX)
 
 
 def scratch_run(engine: str, *, name: str, image: str) -> list[str]:

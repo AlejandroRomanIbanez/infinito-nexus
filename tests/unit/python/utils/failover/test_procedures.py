@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import itertools
 import unittest
+import unittest.mock as mock
 
 from utils.failover import procedures
 from utils.failover.sampling import Round
@@ -94,6 +95,7 @@ def _env(rounds: list[Round] | None = None, **kw) -> procedures.Env:
         sleep=lambda _s: None,
         now_ms=lambda: next(clock),
         start_sampler=lambda _fn: _FakeSampler(rounds or []),
+        watch_strength=lambda _fn: _FakeSampler([]),
         **kw,
     )
 
@@ -385,6 +387,35 @@ class TestDeployProcedures(unittest.TestCase):
         lab = _FakeLab(wait_full_strength=(False, "1 of 3 instances running"))
         result = _run(lab, "forget-reclone")
         self.assertTrue(any("re-clone" in f for f in result.failures))
+
+    def test_the_reclone_is_timed_by_the_engine_not_by_the_end_of_the_redeploy(self):
+        clock = {"now": 0.0}
+        seen: list[tuple[float, bool]] = []
+
+        def redeploy(_victim):
+            seen.extend([(300.0, False), (900.0, True), (4000.0, True)])
+            clock["now"] = 4000.0
+            return 0
+
+        for name, sampled, failures in (
+            ("full long before the redeploy ends", seen, 0),
+            ("never seen full before its end", [], 1),
+        ):
+            with self.subTest(name):
+                clock["now"] = 0.0
+                seen.clear()
+                lab = _FakeLab()
+                lab.forget_and_replace = redeploy
+                env = _env()
+                env.watch_strength = mock.Mock(return_value=_FakeSampler(sampled))
+                with mock.patch.object(
+                    procedures.time, "monotonic", lambda: clock["now"]
+                ):
+                    result = _run(lab, "forget-reclone", env=env)
+                self.assertEqual(
+                    len([f for f in result.failures if "re-clone" in f]), failures
+                )
+                self.assertIn(f"wait_full_strength:{procedures.SETTLE_S}", lab.calls)
 
     def test_openldap_reclone_compares_member_of(self):
         lab = _FakeLab(
