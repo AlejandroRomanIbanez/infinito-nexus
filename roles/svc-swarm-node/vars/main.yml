@@ -2,3 +2,4 @@
 application_id: "svc-swarm-node"
 # Param: SWARM_FORGET_NODE - inventory name of a lost node to forget; set as extra var by `make swarm-forget-node`
 SWARM_FORGET_NODE: ""
+SWARM_NODE_HEARTBEAT_SECONDS: "{{ lookup('config', application_id, 'services.node.heartbeat_seconds') }}"

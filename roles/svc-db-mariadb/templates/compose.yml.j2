@@ -38,6 +38,8 @@
       ELECTOR_REPLICATION_PASSWORD_FILE: "{{ lookup('volume', application_id, 'ha_replication_password').target }}"
       ELECTOR_ETCD_CA_FILE: "{{ lookup('volume', application_id, 'ha_etcd_ca').target }}"
     stop_grace_period: 60s
+{% else %}
+    stop_grace_period: {{ lookup('config', application_id, 'services.mariadb.upgrade.switch_seconds') }}s
 {% endif %}
 
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}

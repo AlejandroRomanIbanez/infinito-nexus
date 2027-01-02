@@ -10,6 +10,7 @@ import re
 import unittest
 
 import jinja2
+import yaml
 
 from plugins.filter.role_path_by_app_id import abs_role_path_by_application_id
 from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
@@ -76,7 +77,27 @@ def _lookup_factory(application_id, model):
     return lookup
 
 
-def render(application_id, model, loader=None, **variables):
+def doubled_keys(text):
+    """Return every key that stands twice in one mapping of a YAML text.
+
+    Docker refuses such a file, and the YAML reader keeps the last one silently.
+
+    Args:
+        text: the rendered document.
+    """
+    doubled, nodes = [], [yaml.compose(text)]
+    while nodes:
+        node = nodes.pop()
+        if isinstance(node, yaml.MappingNode):
+            keys = [key.value for key, _ in node.value]
+            doubled += {key for key in keys if keys.count(key) > 1}
+            nodes += [value for _, value in node.value]
+        elif isinstance(node, yaml.SequenceNode):
+            nodes += node.value
+    return doubled
+
+
+def render_text(application_id, model, loader=None, **variables):
     """Render one engine compose template.
 
     Args:
@@ -86,7 +107,7 @@ def render(application_id, model, loader=None, **variables):
         variables: extra template variables.
 
     Returns:
-        The parsed compose document.
+        The text of the compose document.
     """
     env = jinja2.Environment(
         autoescape=jinja2.select_autoescape(default_for_string=False),
@@ -134,7 +155,12 @@ def render(application_id, model, loader=None, **variables):
     }
     base.update(variables)
     template = f"roles/{application_id}/{ROLE_FILE_TEMPL_COMPOSE}"
-    return load_yaml_str(env.get_template(template).render(**base))
+    return env.get_template(template).render(**base)
+
+
+def render(application_id, model, **variables):
+    """Return the parsed compose document of one engine, see ``render_text``."""
+    return load_yaml_str(render_text(application_id, model, **variables))
 
 
 def standalone_model(engine):
@@ -174,6 +200,16 @@ class TestStandaloneUnchanged(unittest.TestCase):
                     ),
                     snapshot[application_id],
                 )
+
+
+class TestBothForms(unittest.TestCase):
+    def test_no_form_writes_a_key_twice(self):
+        for application_id, engine in ENGINES.items():
+            for model in (standalone_model(engine), ha_model(engine)):
+                with self.subTest(application_id, form=model["form"]):
+                    self.assertEqual(
+                        doubled_keys(render_text(application_id, model)), []
+                    )
 
 
 class TestThreeHostHa(unittest.TestCase):
